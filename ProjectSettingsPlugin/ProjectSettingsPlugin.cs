@@ -24,6 +24,15 @@ namespace ProjectSettings
 
         private IPluginHost host;
 
+        public ProjectSettingsPlugin()
+        {
+        }
+
+        public ProjectSettingsPlugin(IPluginHost host)
+        {
+            this.host = host;
+        }
+
         public string Name
         {
             get { return PluginName; }
@@ -76,27 +85,24 @@ namespace ProjectSettings
         {
             if (host == null) host = pluginHost;
             Strings strings = Strings.For(UiLocale(host));
+            Exception error;
+            string problem = OpenFor(state != null ? state.Project : null, strings, out error);
+            if (problem != null) Report(strings, problem, error);
+        }
+
+        /// <summary>Writes the project's report and opens it in the browser. The menu and External.Open (Publication
+        /// Readiness) both come here. Null = done, else the message to show.</summary>
+        internal string OpenFor(IProject project, Strings strings, out Exception error)
+        {
+            error = null;
             try
             {
-                IProject project = state != null ? state.Project : null;
-                if (project == null || project.IsResource)
-                {
-                    Report(strings, strings.OpenProjectFirst, null);
-                    return;
-                }
+                if (project == null || project.IsResource) return strings.OpenProjectFirst;
 
                 string projectsDir = ProjectsDirectory();
                 string projectDir = ResolveProjectDir(projectsDir, project.ShortName, project.ID);
-                if (projectDir == null)
-                {
-                    Report(strings, string.Format(strings.NoProjectFolder, project.ShortName), null);
-                    return;
-                }
-                if (!File.Exists(Path.Combine(projectDir, "Settings.xml")))
-                {
-                    Report(strings, string.Format(strings.NoSettingsFile, projectDir), null);
-                    return;
-                }
+                if (projectDir == null) return string.Format(strings.NoProjectFolder, project.ShortName);
+                if (!File.Exists(Path.Combine(projectDir, "Settings.xml"))) return string.Format(strings.NoSettingsFile, projectDir);
 
                 string outPath = ReportWriter.DefaultReportPath(projectDir);
                 // Reading every book to count the characters can take a few seconds.
@@ -115,10 +121,12 @@ namespace ProjectSettings
                 var start = new ProcessStartInfo(outPath);
                 start.UseShellExecute = true;
                 Process.Start(start);
+                return null;
             }
             catch (Exception ex)
             {
-                Report(strings, string.Format(strings.Error, ex.Message), ex);
+                error = ex;
+                return string.Format(strings.Error, ex.Message);
             }
         }
 
@@ -256,6 +264,25 @@ namespace ProjectSettings
             }
             catch (Exception) { }
             return null;
+        }
+    }
+
+    /// <summary>For Publication Readiness (1.14): a double-click on the letters line there writes and opens this report for the project, as the Tools menu does.
+    /// Found by reflection by assembly and type name; keep the signature.</summary>
+    public static class External
+    {
+        /// <summary>Null = done, else why not (Publication Readiness shows it). arg is not used.</summary>
+        public static string Open(IPluginHost host, IProject project, string locale, string arg)
+        {
+            var plugin = new ProjectSettingsPlugin(host);
+            Exception error;
+            string problem = plugin.OpenFor(project, Strings.For(locale), out error);
+            if (problem != null && host != null)
+            {
+                try { host.Log(plugin, problem + (error != null ? "\n" + error : "")); }
+                catch (Exception) { }
+            }
+            return problem;
         }
     }
 }

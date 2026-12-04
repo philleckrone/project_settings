@@ -16,7 +16,7 @@ namespace ProjectSettings
     public sealed class Strings
     {
         /// <summary>The tool's version: shown in the report and reported to Paratext.</summary>
-        public const string ToolVersion = "2.5";
+        public const string ToolVersion = "2.6";
 
         public Lang Language;
         public string MenuText;
